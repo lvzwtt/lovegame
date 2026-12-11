@@ -1,557 +1,98 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Blue Lock — Manga</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <link rel="stylesheet" href="estilo.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120a24">
+<title>Heart Quest</title>
+<!-- Fonte pixelada opcional (VT323). Sem internet, o jogo usa uma fonte monoespaçada de reserva. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 </head>
-
 <body>
+<div id="app">
 
-    <!-- ================= HEADER ================= -->
+  <!-- Controles virtuais (somente telas sensíveis ao toque) -->
+  <div id="side-left" class="side touch-only">
+    <div id="dpad" aria-label="Direcional">
+      <i class="arr up">▲</i><i class="arr down">▼</i><i class="arr left">◀</i><i class="arr right">▶</i>
+    </div>
+  </div>
 
-    <header class="header">
+  <div id="stage">
+    <canvas id="game" width="240" height="160"></canvas>
 
-        <a href="#" class="logo">
-            BLUE<span>LOCK</span>
-        </a>
+    <div id="objective" hidden></div>
 
-        <nav class="nav">
-            <a href="#" class="active">Início</a>
-            <a href="#biblioteca">Biblioteca</a>
-            <a href="#capitulos">Capítulos</a>
-            <a href="#sobre">Sobre</a>
-            <a href="#contatos">Contatos</a>
-            <a href="#doacao">Doação</a>
-        </nav>
-
-        <div class="header-actions">
-
-            <button class="search-button" id="searchButton" aria-label="Pesquisar">
-                <svg viewBox="0 0 24 24">
-                    <path d="M21 21l-4.35-4.35m2.1-5.4a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/>
-                </svg>
-            </button>
-
-            <button class="menu-button" id="menuButton" aria-label="Abrir menu">
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
-
-        </div>
-
-    </header>
-
-
-    <!-- ================= MENU MOBILE ================= -->
-
-    <div class="mobile-menu" id="mobileMenu">
-
-        <a href="#">Início</a>
-        <a href="#biblioteca">Biblioteca</a>
-        <a href="#capitulos">Capítulos</a>
-        <a href="#sobre">Sobre</a>
-        <a href="#contatos">Contatos</a>
-        <a href="#doacao">Doação</a>
-
+    <div id="bars" hidden>
+      <div class="bar boss" id="bar-boss"><b>VAGALUMBRA</b><div class="trk"><div class="trail"></div><div class="fill"></div></div></div>
+      <div class="bar me" id="bar-me"><b>ELE</b><div class="trk"><div class="trail"></div><div class="fill"></div></div></div>
     </div>
 
-
-    <!-- ================= MAIN ================= -->
-
-    <main>
-
-        <!-- ================= HERO ================= -->
-
-        <section class="hero">
-
-            <div class="hero-info">
-
-                <span class="small-label">FAN MANGA • BLUE LOCK</span>
-
-                <h1>
-                    BLUE LOCK
-                    <br>
-                    <strong>PROJECT</strong>
-                </h1>
-
-                <p>
-                    Uma nova história dentro do universo de Blue Lock.
-                    Leia todos os capítulos gratuitamente.
-                </p>
-
-                <div class="hero-buttons">
-
-                    <a href="#capitulos" class="primary-button">
-                        Ler agora
-                        <span>→</span>
-                    </a>
-
-                    <a href="#biblioteca" class="secondary-button">
-                        Biblioteca
-                    </a>
-
-                </div>
-
-            </div>
-
-            <div class="hero-cover">
-
-                <div class="cover-glow"></div>
-
-                <img src="capa.jpg" alt="Capa do mangá Blue Lock">
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= AVISO FAN-MADE ================= -->
-
-        <section class="fanmade-notice">
-
-            <div class="fanmade-notice-inner">
-
-                <div class="fanmade-notice-label">
-
-                    <span>PROJETO FAN-MADE</span>
-
-                    <h2>
-                        NÃO<br>
-                        <span>OFICIAL.</span>
-                    </h2>
-
-                </div>
-
-                <div class="fanmade-notice-text">
-
-                    <p>
-                        <strong>Blue Lock: World Challenge</strong> é um projeto independente,
-                        não oficial e desenvolvido por fãs, criado como uma homenagem ao
-                        universo de <em>Blue Lock</em>.
-                    </p>
-
-                    <p>
-                        O projeto não possui vínculo, afiliação, patrocínio ou autorização
-                        dos autores, editoras ou demais detentores dos direitos da obra original.
-                    </p>
-
-                    <p>
-                        Todos os direitos relacionados a <em>Blue Lock</em>, seus personagens
-                        e elementos pertencentes à obra original permanecem de seus respectivos
-                        detentores.
-                    </p>
-
-                    <p>
-                        O World Challenge não tem a intenção de se apresentar como uma produção
-                        oficial ou reivindicar propriedade sobre elementos pertencentes a terceiros.
-                    </p>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= CONTINUE LENDO ================= -->
-
-        <section class="section continue-section">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">CONTINUE LENDO</span>
-                    <h2>De onde você parou</h2>
-                </div>
-
-                <a href="#capitulos" class="view-all">
-                    Ver capítulos →
-                </a>
-
-            </div>
-
-            <div class="continue-card">
-
-                <div class="continue-cover">
-                    <img src="capa.jpg" alt="Capa do mangá">
-                </div>
-
-                <div class="continue-info">
-
-                    <span>CAPÍTULO 01</span>
-
-                    <h3>
-                        O início da batalha
-                    </h3>
-
-                    <p>
-                        Continue sua leitura de onde você parou.
-                    </p>
-
-                    <div class="progress">
-                        <div class="progress-bar"></div>
-                    </div>
-
-                    <div class="continue-bottom">
-
-                        <small>35% concluído</small>
-
-                        <a href="#leitor">
-                            Continuar →
-                        </a>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= BIBLIOTECA ================= -->
-
-        <section class="section" id="biblioteca">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">BIBLIOTECA</span>
-                    <h2>Explore a história</h2>
-                </div>
-
-                <button class="filter-button">
-                    Todos
-                    <span>⌄</span>
-                </button>
-
-            </div>
-
-            <div class="manga-grid">
-
-                <article class="manga-card">
-
-                    <div class="manga-cover">
-
-                        <img src="capa.jpg" alt="Capítulo 01">
-
-                        <span class="chapter-tag">
-                            CAP. 01
-                        </span>
-
-                    </div>
-
-                    <div class="manga-card-info">
-
-                        <h3>O início</h3>
-
-                        <p>Capítulo 01</p>
-
-                    </div>
-
-                </article>
-
-
-                <article class="manga-card">
-
-                    <div class="manga-cover">
-
-                        <img src="assets/capa2.jpg" alt="Capítulo 02">
-
-                        <span class="chapter-tag">
-                            CAP. 02
-                        </span>
-
-                    </div>
-
-                    <div class="manga-card-info">
-
-                        <h3>Novo desafio</h3>
-
-                        <p>Capítulo 02</p>
-
-                    </div>
-
-                </article>
-
-
-                <article class="manga-card">
-
-                    <div class="manga-cover">
-
-                        <img src="capa.jpg" alt="Capítulo 03">
-
-                        <span class="chapter-tag">
-                            CAP. 03
-                        </span>
-
-                    </div>
-
-                    <div class="manga-card-info">
-
-                        <h3>A evolução</h3>
-
-                        <p>Capítulo 03</p>
-
-                    </div>
-
-                </article>
-
-
-                <article class="manga-card">
-
-                    <div class="manga-cover">
-
-                        <img src="assets/capa2.jpg" alt="Capítulo 04">
-
-                        <span class="chapter-tag">
-                            CAP. 04
-                        </span>
-
-                    </div>
-
-                    <div class="manga-card-info">
-
-                        <h3>Instinto</h3>
-
-                        <p>Capítulo 04</p>
-
-                    </div>
-
-                </article>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= CAPÍTULOS ================= -->
-
-        <section class="section chapters-section" id="capitulos">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">LEITURA</span>
-                    <h2>Todos os capítulos</h2>
-                </div>
-
-            </div>
-
-            <div class="chapter-list">
-
-                <a href="#" class="chapter">
-
-                    <div class="chapter-number">01</div>
-
-                    <div class="chapter-text">
-                        <strong>O início</strong>
-                        <span>Capítulo 01</span>
-                    </div>
-
-                    <span class="chapter-arrow">→</span>
-
-                </a>
-
-
-                <a href="#" class="chapter">
-
-                    <div class="chapter-number">02</div>
-
-                    <div class="chapter-text">
-                        <strong>Novo desafio</strong>
-                        <span>Capítulo 02</span>
-                    </div>
-
-                    <span class="chapter-arrow">→</span>
-
-                </a>
-
-
-                <a href="#" class="chapter">
-
-                    <div class="chapter-number">03</div>
-
-                    <div class="chapter-text">
-                        <strong>A evolução</strong>
-                        <span>Capítulo 03</span>
-                    </div>
-
-                    <span class="chapter-arrow">→</span>
-
-                </a>
-
-
-                <a href="#" class="chapter">
-
-                    <div class="chapter-number">04</div>
-
-                    <div class="chapter-text">
-                        <strong>Instinto</strong>
-                        <span>Capítulo 04</span>
-                    </div>
-
-                    <span class="chapter-arrow">→</span>
-
-                </a>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= SOBRE ================= -->
-
-        <section class="section information-section" id="sobre">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">SOBRE O PROJETO</span>
-                    <h2>Uma obra feita por fãs</h2>
-                </div>
-
-            </div>
-
-            <div class="information-card">
-
-                <p>
-                    Blue Lock: World Challenge é um projeto independente criado por fãs,
-                    inspirado no universo de Blue Lock.
-                </p>
-
-                <p>
-                    O objetivo é compartilhar uma história feita por fãs e reunir leitores
-                    que gostam da obra original.
-                </p>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= CONTATOS ================= -->
-
-        <section class="section information-section" id="contatos">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">CONTATOS</span>
-                    <h2>Fale com o projeto</h2>
-                </div>
-
-            </div>
-
-            <div class="information-card">
-
-                <p>
-                    Para dúvidas, sugestões ou outros assuntos relacionados ao projeto,
-                    entre em contato pelos canais oficiais.
-                </p>
-
-                <a href="redes.html" class="text-link">
-                    VER REDES E CONTATOS →
-                </a>
-
-            </div>
-
-        </section>
-
-
-        <!-- ================= DOAÇÃO ================= -->
-
-        <section class="section information-section" id="doacao">
-
-            <div class="section-header">
-
-                <div>
-                    <span class="section-label">APOIE O PROJETO</span>
-                    <h2>Ajude a manter a obra</h2>
-                </div>
-
-            </div>
-
-            <div class="information-card donation-card">
-
-                <p>
-                    Se você gosta do projeto e deseja contribuir com sua continuidade,
-                    acesse nossa página de doações.
-                </p>
-
-                <a href="doacao.html" class="primary-button">
-                    Doar agora
-                    <span>→</span>
-                </a>
-
-            </div>
-
-        </section>
-
-    </main>
-
-
-    <!-- ================= FOOTER ================= -->
-
-    <footer>
-
-        <div class="footer-logo">
-            BLUE<span>LOCK</span>
-        </div>
-
-        <p>
-            Fan-made project inspirado em Blue Lock.
-        </p>
-
-        <div class="footer-links">
-
-            <a href="#sobre">Sobre</a>
-            <a href="#contatos">Contatos</a>
-            <a href="#doacao">Doação</a>
-
-        </div>
-
-        <span class="copyright">
-            © 2026 — Projeto independente de fãs.
-        </span>
-
-    </footer>
-
-
-    <!-- ================= SEARCH ================= -->
-
-    <div class="search-overlay" id="searchOverlay">
-
-        <div class="search-box">
-
-            <button class="close-search" id="closeSearch">
-                ×
-            </button>
-
-            <span>Pesquisar</span>
-
-            <input
-                type="text"
-                id="searchInput"
-                placeholder="Digite um capítulo..."
-            >
-
-        </div>
-
+    <div id="banner" hidden>QUARTA PAREDE QUEBRADA!</div>
+
+    <div id="dialog" hidden>
+      <div id="dlg-name"></div>
+      <canvas id="portrait" width="48" height="48"></canvas>
+      <div id="dlg-text"><span class="vis"></span><span class="hid"></span></div>
+      <div id="dlg-arrow">▼</div>
     </div>
 
+    <!-- TELA DE SENHA -->
+    <section id="screen-lock" class="screen">
+      <div class="stars"></div>
+      <div class="logo-heart">♥</div>
+      <h1 class="title">HEART QUEST</h1>
+      <p class="subtitle">Uma pequena aventura, só nossa.</p>
+      <form id="lock-form" autocomplete="off">
+        <label for="pw" class="sr">Senha</label>
+        <input id="pw" type="password" placeholder="senha" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40">
+        <button type="submit" class="btn">ENTRAR</button>
+      </form>
+      <p id="lock-msg" role="status" aria-live="polite"></p>
+    </section>
 
-    <script src="script.js"></script>
+    <!-- MENU INICIAL -->
+    <section id="screen-menu" class="screen" hidden>
+      <div class="stars"></div>
+      <div class="logo-heart">♥</div>
+      <h1 class="title">HEART QUEST</h1>
+      <p class="subtitle">Uma pequena aventura, só nossa.</p>
+      <button id="btn-start" class="btn big">COMEÇAR AVENTURA</button>
+      <button id="btn-full-menu" class="btn small btn-fs">TELA CHEIA</button>
+      <p class="help">Setas/WASD: andar &nbsp;•&nbsp; Espaço/Enter/E: falar e avançar &nbsp;•&nbsp; Esc: pausa</p>
+    </section>
 
+    <!-- PAUSA -->
+    <section id="screen-pause" class="screen" hidden>
+      <h2 class="ptitle">PAUSA</h2>
+      <button id="btn-resume" class="btn">CONTINUAR</button>
+      <button id="btn-music" class="btn">MÚSICA: LIGADA</button>
+      <label class="slider">Volume da música <input id="vol-music" type="range" min="0" max="100" value="70"></label>
+      <button id="btn-sfx" class="btn">EFEITOS: LIGADOS</button>
+      <label class="slider">Volume dos efeitos <input id="vol-sfx" type="range" min="0" max="100" value="80"></label>
+      <button id="btn-full" class="btn btn-fs">TELA CHEIA</button>
+      <button id="btn-restart" class="btn danger">REINICIAR JOGO</button>
+    </section>
+
+    <!-- FINAL -->
+    <section id="screen-end" class="screen" hidden>
+      <div class="stars"></div>
+      <canvas id="end-art" width="64" height="40"></canvas>
+      <h2 class="fim">FIM!</h2>
+      <p class="endtxt">Obrigado por jogar Heart Quest.</p>
+      <p class="endtxt sub">Uma pequena aventura, só nossa. ♥</p>
+      <button id="btn-again" class="btn big">JOGAR NOVAMENTE</button>
+    </section>
+  </div>
+
+  <div id="side-right" class="side touch-only">
+    <button id="btn-pause" class="round small-round" aria-label="Pausar">II</button>
+    <button id="btn-act" class="round" aria-label="Interagir">A</button>
+  </div>
+</div>
+<script src="script.js"></script>
 </body>
 </html>
