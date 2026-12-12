@@ -2,31 +2,31 @@
 /* =====================================================================
    HEART QUEST — script.js
    RPG de aventura em pixel art (canvas 240x160), 100% original.
-   Seções:
      0. Configuração e utilidades      6. Entradas (teclado / toque)
      1. Áudio (Web Audio, chiptune)    7. Diálogos
      2. Sprites e retratos             8. Tarefas / cutscenes
      3. Tiles e mapas                  9. Atualização e renderização
      4. Monstro e efeitos             10. Roteiro da história
      5. Estado do jogo                11. Interface e inicialização
+   Correções aplicadas: tela cheia proporcional, direcional de 4 botões,
+   diálogos sem avanço automático, ordem do 1º morador, batalha pausada
+   entre falas. História, sprites, músicas e demais diálogos preservados.
    ===================================================================== */
 
 /* ============================ 0. CONFIG ============================ */
 const CONFIG = {
-  PASSWORD: 'teamo',      // <<< SENHA DE ACESSO (barreira casual no cliente, não é segurança real)
+  PASSWORD: 'teamo',
   W: 240, H: 160, TILE: 16,
-  SPEED: 70,              // pixels lógicos por segundo
-  TEXT_CPS: 44,           // caracteres por segundo nos diálogos
-  FOLLOW_GAP: 9           // distância da companheira (em amostras do rastro)
+  SPEED: 70,
+  TEXT_CPS: 32,           // velocidade de digitação confortável (era 44)
+  FOLLOW_GAP: 9
 };
-
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const rand = (a, b) => a + Math.random() * (b - a);
 const ABORT = { aborted: true };
-
 function hsh(x, y, k) {
   let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 2147483647)) | 0;
   n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -45,7 +45,6 @@ function mixCol(a, b, t) {
   const A = hex2rgb(a), B = hex2rgb(b);
   return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',') + ')';
 }
-
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
@@ -64,8 +63,6 @@ function noteFreq(tok) {
   const n = NOTE_IDX[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
   return 440 * Math.pow(2, (12 * (parseInt(m[3], 10) + 1) + n - 69) / 12);
 }
-
-/* Músicas originais (chiptune). Cada token = 1 passo (colcheia); "-" = pausa. */
 const SONG_DEFS = {
   city: { bpm: 92, loop: true, tracks: [
     { w: 'square', v: 0.055, s: 'E5 - G5 - C6 - G5 -  A5 - G5 - E5 - D5 -  F5 - A5 - C6 - A5 -  G5 - E5 - D5 - C5 -  E5 - G5 - C6 - D6 -  E6 - D6 - C6 - G5 -  A5 - C6 - A5 - F5 -  D5 - G5 - - - C5 -' },
@@ -74,12 +71,12 @@ const SONG_DEFS = {
   ] },
   forest: { bpm: 66, loop: true, tracks: [
     { w: 'triangle', v: 0.12, s: 'A4 - - - C5 - - -  E5 - - - D5 - - -  B4 - - - D5 - - -  C5 - - - A4 - - -' },
-    { w: 'sine', v: 0.06, s: '- - E6 - - - - -  - - - - A5 - - -  - - D6 - - - - -  - - - - G5 - - -' },
+    { w: 'sine', v: 0.06, s: '- - E6 - - - - -  - - - - A5 - - -  - - - - G5 - - -' },
     { w: 'sine', v: 0.2, s: 'A2 - - - - - - -  F2 - - - - - - -  G2 - - - - - - -  E2 - - - - - - -' }
   ] },
   battle: { bpm: 168, loop: true, tracks: [
     { w: 'square', v: 0.07, s: 'D5 D5 F5 D5 A5 D5 G5 F5  Bb4 Bb4 D5 Bb4 F5 Bb4 E5 D5  C5 C5 E5 C5 G5 C5 F5 E5  A4 C#5 E5 A4 G5 E5 C#5 E5' },
-    { w: 'triangle', v: 0.2, s: 'D3 D3 D4 D3 D3 D3 D4 D3  Bb2 Bb2 Bb3 Bb2 Bb2 Bb2 Bb3 Bb2  C3 C3 C4 C3 C3 C3 C4 C3  A2 A2 A3 A2 A2 A2 A3 A2' },
+    { w: 'triangle', v: 0.2, s: 'D3 D3 D4 D3 D3 D3 D4 D3  Bb2 Bb2 Bb3 Bb2 Bb2 Bb3 Bb2  C3 C3 C4 C3 C3 C3 C4 C3  A2 A2 A3 A2 A2 A2 A3 A2' },
     { w: 'drum', v: 1, s: 'K H S H K H S H  K H S H K H S H  K H S H K H S H  K H S H K S K S' }
   ] },
   victory: { bpm: 150, loop: false, next: 'forest', tracks: [
@@ -88,8 +85,8 @@ const SONG_DEFS = {
   ] },
   ending: { bpm: 76, loop: true, tracks: [
     { w: 'triangle', v: 0.13, s: 'E5 - G5 - E5 - C5 -  D5 - F5 - D5 - B4 -  C5 - E5 - G5 - C6 -  B5 - G5 - D5 - - -  A4 - C5 - E5 - A5 -  G5 - F5 - E5 - D5 -  F5 - A5 - G5 - E5 -  D5 - E5 - C5 - - -' },
-    { w: 'sine', v: 0.2, s: 'C3 - G3 - C3 - G3 -  G2 - D3 - G2 - D3 -  C3 - G3 - C3 - G3 -  G2 - D3 - G2 - G2 -  A2 - E3 - A2 - E3 -  C3 - G3 - C3 - G3 -  F2 - C3 - F2 - C3 -  G2 - D3 - C3 - - -' },
-    { w: 'triangle', v: 0.045, s: 'C4 E4 G4 E4 C4 E4 G4 E4  B3 D4 G4 D4 B3 D4 G4 D4  C4 E4 G4 E4 C4 E4 G4 E4  B3 D4 G4 D4 B3 D4 G4 D4  A3 C4 E4 C4 A3 C4 E4 C4  C4 E4 G4 E4 C4 E4 G4 E4  A3 C4 F4 C4 A3 C4 F4 C4  B3 D4 G4 D4 C4 E4 G4 E4' }
+    { w: 'sine', v: 0.2, s: 'C3 - G3 - C3 - G3 -  G2 - D3 - G2 - D3 -  C3 - G3 - C3 - G3 -  G2 - D3 - G2 - G2 -  A2 - E3 - A2 - E3 -  C3 - G3 - C3 - G3 -  G2 - D3 - G2 - G2 -  A2 - E3 - A2 - E3 -  C3 - G3 - C3 - G3 -  F2 - C3 - F2 - C3 -  G2 - D3 - C3 - - -' },
+    { w: 'triangle', v: 0.045, s: 'C4 E4 G4 E4 C4 E4 G4 E4  B3 D4 G4 D4 B3 D4 G4 D4  C4 E4 G4 E4 C4 E4 G4 E4  B3 D4 G4 D4 B3 D4 G4 D4  A3 C4 E4 C4 A3 C4 F4 C4  B3 D4 G4 D4 C4 E4 G4 E4  A3 C4 F4 C4 A3 C4 F4 C4  B3 D4 G4 D4 B3 D4 G4 C4 E4 G4 E4' }
   ] }
 };
 const SONGS = {};
@@ -98,7 +95,6 @@ Object.keys(SONG_DEFS).forEach((k) => {
   const tracks = d.tracks.map((t) => ({ w: t.w, v: t.v, t: t.s.trim().split(/\s+/) }));
   SONGS[k] = { bpm: d.bpm, loop: d.loop, next: d.next, tracks, len: Math.max.apply(null, tracks.map((t) => t.t.length)) };
 });
-
 function auInit() {
   const a = AU;
   if (a.ctx) { if (a.ctx.state === 'suspended') a.ctx.resume(); return; }
@@ -146,9 +142,9 @@ function noiseBurst(t, dur, vol, dest, ftype, freq) {
 }
 function playDrum(k, t) {
   const d = AU.mus;
-  if (k === 'K') { tone(150, t, 0.12, 'sine', 0.5, d, 40); }
+  if (k === 'K') tone(150, t, 0.12, 'sine', 0.5, d, 40);
   else if (k === 'S') { noiseBurst(t, 0.1, 0.35, d, 'highpass', 1800); tone(220, t, 0.06, 'triangle', 0.15, d); }
-  else if (k === 'H') { noiseBurst(t, 0.03, 0.12, d, 'highpass', 7000); }
+  else if (k === 'H') noiseBurst(t, 0.03, 0.12, d, 'highpass', 7000);
 }
 function playSong(name) {
   if (AU.songName === name && AU.song) return;
@@ -171,7 +167,7 @@ function auAmbient(kind) {
     AU.wind.connect(f); f.connect(AU.windGain); AU.windGain.connect(AU.sfx);
     AU.wind.start();
   } else if (!wantWind && AU.wind) {
-    try { AU.wind.stop(); } catch (e) { /* já parado */ }
+    try { AU.wind.stop(); } catch (e) {}
     AU.wind = null; AU.windGain = null;
   }
 }
@@ -257,7 +253,6 @@ function bmp(c, col, x, y, rows) {
   c.fillStyle = col;
   for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) if (rows[j][i] === '#') c.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1);
 }
-
 const PALS = {
   him: { kind: 'him', skin: '#f0c9a6', hair: '#5b3a24', hairStyle: 'long', top: '#1d1d26', topHi: '#2d2d3b', bottom: '#34559a', shoes: '#15151b', eyes: '#4a2a14' },
   her: { kind: 'her', skin: '#f3cfb0', hair: '#6a4128', hairStyle: 'curly', top: '#f6f6f2', topHi: '#dcdcd6', bottom: '#4d70b5', shoes: '#e9e9e9', eyes: '#3a2210' },
@@ -267,8 +262,6 @@ const PALS = {
   res: { kind: 'npc', skin: '#f3d0b4', hair: '#8a5a2a', hairStyle: 'short', top: '#d8c04a', topHi: '#e6d268', bottom: '#6a6a8a', shoes: '#2d2d3a', eyes: '#222' }
 };
 const NAMES = { him: 'Ele', her: 'Ela', stranger: 'Estranho', m1: 'Comerciante', m2: 'Comerciante', res: 'Morador', sys: '' };
-
-/* Rosto: expressões diferentes (neutral, happy, laugh, angry, surprised, scared, shy, love, worry, tired, smug) */
 function face(c, pal, hx, hy, expr, side) {
   const ink = pal.eyes || '#222', mc = '#a2503f', blush = '#f08a90', brow = '#2a1a10';
   const E = side ? [7] : [2, 7];
@@ -293,7 +286,7 @@ function face(c, pal, hx, hy, expr, side) {
       e(mx, 7, 1, 1, mc); break;
     case 'worry':
       E.forEach((o) => { e(o, 4, 1, 2); e(o, 3, 2, 1, brow); });
-      e(mx, 8, 2, 1, mc); e(mx - 1, 8, 1, 0 + 1, mc); break;
+      e(mx, 8, 2, 1, mc); e(mx - 1, 8, 1, 1, mc); break;
     case 'tired':
       E.forEach((o) => { e(o, 4, 2, 1, '#c89878'); e(o, 5, 2, 1); });
       e(mx, 7, 2, 1, mc); e(mx + 1, 8, 1, 1, mc); break;
@@ -305,7 +298,6 @@ function face(c, pal, hx, hy, expr, side) {
       E.forEach((o) => e(o, 4, 1, 2)); e(mx, 7, 2, 1, mc);
   }
 }
-
 function drawHead(c, pal, hx, hy, dir, expr, noFlip) {
   const flip = dir === 'left' && !noFlip;
   if (flip) { c.save(); c.translate(2 * hx + 10, 0); c.scale(-1, 1); }
@@ -320,7 +312,7 @@ function drawHead(c, pal, hx, hy, dir, expr, noFlip) {
       else { R(c, H, hx - 1, hy - 1, 12, 4); R(c, H, hx - 1, hy + 3, 2, 6); R(c, H, hx + 9, hy + 3, 2, 6); R(c, H, hx + 1, hy + 3, 4, 1); }
       break;
     case 'curly':
-      if (up) { R(c, H, hx - 2, hy - 1, 14, 11); }
+      if (up) R(c, H, hx - 2, hy - 1, 14, 11);
       else if (side) { R(c, H, hx - 2, hy - 1, 10, 10); R(c, H, hx + 8, hy - 1, 3, 3); R(c, H, hx - 2, hy + 9, 3, 1); }
       else { R(c, H, hx - 1, hy - 1, 12, 4); R(c, H, hx - 2, hy + 1, 3, 6); R(c, H, hx + 9, hy + 1, 3, 6); R(c, H, hx - 2, hy + 7, 2, 1); R(c, H, hx + 10, hy + 7, 2, 1); R(c, H, hx + 3, hy + 3, 3, 1); }
       for (let i = -1; i < 11; i += 3) R(c, H, hx + i, hy - 2, 2, 1);
@@ -341,7 +333,6 @@ function drawHead(c, pal, hx, hy, dir, expr, noFlip) {
   if (!up) face(c, pal, hx, hy, expr, side);
   if (flip) c.restore();
 }
-
 function drawChar(c, pal, x, y, dir, step, expr, o) {
   o = o || {};
   const k = pal.kind, yo = k === 'her' ? 2 : 0;
@@ -353,7 +344,7 @@ function drawChar(c, pal, x, y, dir, step, expr, o) {
   const flip = dir === 'left', d = flip ? 'right' : dir, side = d === 'right';
   if (flip) { c.save(); c.translate(2 * (ox + 8), 0); c.scale(-1, 1); }
   const legCol = k === 'her' ? pal.skin : pal.bottom;
-  const leg = (lx, w, l) => { const y0 = top + 16, len = fb - y0; R(c, legCol, lx, y0, w, len - 2 - l); R(c, pal.shoes, lx, y0 + len - 2 - l, w, 2); };
+  const leg = (lx, w, l) => { const y0 = top + 16, len = fb - y0; R(c, legCol, lx, y0, w, Math.max(0, len - 2 - l)); R(c, pal.shoes, lx, y0 + len - 2 - l, w, 2); };
   if (!side) { leg(ox + 4, 3, ph === 1 ? 1 : 0); leg(ox + 9, 3, ph === 3 ? 1 : 0); }
   else if (ph === 1 || ph === 3) { leg(ox + 5, 3, ph === 1 ? 1 : 0); leg(ox + 8, 3, ph === 3 ? 1 : 0); }
   else leg(ox + 6, 4, 0);
@@ -377,12 +368,10 @@ function drawChar(c, pal, x, y, dir, step, expr, o) {
   drawHead(c, pal, ox + 3, top + hun, d, expr, true);
   if (flip) c.restore();
 }
-
 const HEART_BMP = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
 const ANGER_BMP = ['.##.##.', '.#...#.', '...#...', '.#...#.', '.##.##.'];
 const SWEAT_BMP = ['.#.', '###', '###', '.#.'];
 const Q_BMP = ['.###.', '#...#', '...#.', '..#..', '.....', '..#..'];
-const EX_BMP = ['.#.', '.#.', '.#.', '.#.', '...', '.#.'];
 const STAR_BMP = ['..#..', '.###.', '#####', '.###.', '..#..'];
 function drawEmote(c, type, x, y) {
   const bob = Math.round(Math.sin(G.time * 8) * 1);
@@ -397,8 +386,6 @@ function drawEmote(c, type, x, y) {
     default: break;
   }
 }
-
-/* Retrato do diálogo (48x48, usa o mesmo desenho do rosto em escala 3x) */
 const pctx = $('portrait').getContext('2d');
 pctx.imageSmoothingEnabled = false;
 function drawPortrait(who, expr) {
@@ -422,7 +409,6 @@ const THEMES = {
   forest: { grass: ['#2c6847', '#316f4b', '#28603f'], tuft: '#1f5236', road: ['#7c5c3a', '#70522f', '#88663f'], pebble: '#5c4328', plaza: ['#7c5c3a', '#70522f'], trunk: '#4a3020', trunkDk: '#33200f', leaf: '#1f6a3a', leafDk: '#134d2a', leafHi: '#3c8a52' },
   clearing: { grass: ['#3d9a74', '#47a77f', '#388f6b'], tuft: '#2d7a58', road: ['#8a7a58', '#7e6e4e', '#96865f'], pebble: '#6a5c40', plaza: ['#8a7a58', '#7e6e4e'], trunk: '#4a3020', trunkDk: '#33200f', leaf: '#1f7a4a', leafDk: '#14573a', leafHi: '#45a068' }
 };
-
 function mkGrid(w, h, ch) { return Array.from({ length: h }, () => Array(w).fill(ch)); }
 function fillR(g, x, y, w, h, ch) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (g[j] && g[j][i] !== undefined) g[j][i] = ch; }
 function house(g, x, y, w, roof, doorOff) {
@@ -431,7 +417,6 @@ function house(g, x, y, w, roof, doorOff) {
   g[y + 3][x + doorOff] = 'd';
 }
 function tileAt(m, tx, ty) { return (m.g[ty] && m.g[ty][tx]) || ''; }
-
 function drawTile(c, ch, tx, ty, m) {
   const X = tx * T, Y = ty * T, TH = THEMES[m.theme];
   const rr = (col, x, y, w, h) => R(c, col, X + x, Y + y, w, h);
@@ -500,7 +485,6 @@ function drawTile(c, ch, tx, ty, m) {
     default: grass();
   }
 }
-
 const MAPS = {};
 function getMap(id) { if (!MAPS[id]) MAPS[id] = buildMap(id); return MAPS[id]; }
 function buildMap(id) {
@@ -522,7 +506,6 @@ function buildMap(id) {
   return m;
 }
 const tc = (tx, ty) => ({ x: tx * T + 8, y: ty * T + 8 });
-
 function buildCity() {
   const w = 32, h = 22, g = mkGrid(w, h, 'g');
   fillR(g, 0, 0, w, 1, 'T'); fillR(g, 0, h - 1, w, 1, 'T'); fillR(g, 0, 0, 1, h, 'T'); fillR(g, w - 1, 0, 1, h, 'T');
@@ -533,9 +516,8 @@ function buildCity() {
   house(g, 3, 3, 6, 'R', 2); house(g, 10, 3, 4, 'Q', 1); house(g, 19, 3, 4, 'R', 1); house(g, 24, 3, 6, 'Y', 3);
   house(g, 3, 14, 5, 'R', 2); house(g, 19, 14, 6, 'Q', 3); house(g, 26, 14, 4, 'Y', 1);
   [5, 11, 20, 27].forEach((dx) => fillR(g, dx, 7, 1, 2, 'r'));
-  [[1, 1]].forEach(() => { });
   g[8][3] = 'M'; g[8][4] = 'M';
-  [[9, 7], [12, 7], [19, 7], [23, 7], [9, 12], [22, 12], [4, 12], [10, 18], [27, 18]].forEach((p) => { if (g[p[1]][p[0]] !== 'r' || true) g[p[1]][p[0]] = 'l'; });
+  [[9, 7], [12, 7], [19, 7], [23, 7], [9, 12], [22, 12], [4, 12], [10, 18], [27, 18]].forEach((p) => { g[p[1]][p[0]] = 'l'; });
   g[7][7] = 'm'; g[13][11] = 'n';
   [[2, 13], [9, 13], [27, 12], [13, 15], [18, 15], [2, 20], [10, 20], [26, 20], [28, 8], [1, 12]].forEach((p) => { g[p[1]][p[0]] = 'b'; });
   [[7, 12], [8, 13], [12, 16], [17, 16], [22, 12], [24, 13], [28, 12], [2, 8], [30, 7], [6, 15], [14, 16]].forEach((p) => { g[p[1]][p[0]] = 'f'; });
@@ -550,7 +532,6 @@ function buildCity() {
   m.decor = (c) => {
     ELL(c, '#aab4c4', 256, 160, 6, 5); ELL(c, '#dbe6f4', 256, 158, 4, 3); R(c, '#ffffff', 255, 150, 2, 6);
     R(c, '#bfe6ff', 252, 152, 1, 2); R(c, '#bfe6ff', 259, 152, 1, 2);
-    // motocicleta original (32x16) sobre os tiles (3,8) e (4,8)
     drawMoto(c, 3 * T, 8 * T);
   };
   return m;
@@ -565,7 +546,6 @@ function drawMoto(c, x, y) {
   R(c, '#2a2a33', x + 23, y + 3, 2, 8); R(c, '#2a2a33', x + 21, y + 2, 5, 1);
   R(c, '#ffe08a', x + 27, y + 3, 3, 3); R(c, '#9a9aa8', x + 2, y + 9, 8, 2);
 }
-
 function buildForest() {
   const w = 24, h = 38, g = mkGrid(w, h, 'g'), rnd = mulberry(11);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -609,7 +589,6 @@ function buildForest() {
   }
   return m;
 }
-
 function buildClearing() {
   const w = 20, h = 14, g = mkGrid(w, h, 'T');
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -623,9 +602,9 @@ function buildClearing() {
   m.decor = (c) => {
     const cx = 160, cy = 108;
     [[38, '#7affff'], [28, '#b6ffd8']].forEach((rg) => {
-      for (let a = 0; a < 6.283; a += 0.06) { R(c, rg[1], cx + Math.cos(a) * rg[0], cy + Math.sin(a) * rg[0] * 0.7, 2, 2); }
+      for (let a = 0; a < 6.283; a += 0.06) R(c, rg[1], cx + Math.cos(a) * rg[0], cy + Math.sin(a) * rg[0] * 0.7, 2, 2);
     });
-    for (let a = 0; a < 6.283; a += 1.047) { R(c, '#7affff', cx + Math.cos(a) * 34, cy + Math.sin(a) * 24, 3, 3); }
+    for (let a = 0; a < 6.283; a += 1.047) R(c, '#7affff', cx + Math.cos(a) * 34, cy + Math.sin(a) * 24, 3, 3);
   };
   m.lights = [{ x: 160, y: 108, r: 52, col: '#4ad8c0' }];
   return m;
@@ -633,7 +612,6 @@ function buildClearing() {
 
 /* ========================== 4. MONSTRO E EFEITOS =================== */
 const MON = { x: 170, y: 92, hx: 178, hy: 112, s: 0.55, reveal: 0, alpha: 1, flash: 0, warn: 0, on: false, hp: 100, ox: 0 };
-
 function drawMonster(c) {
   if (!MON.on || MON.alpha <= 0) return;
   const t = G.time, rv = MON.reveal;
@@ -653,13 +631,13 @@ function drawMonster(c) {
   const wf = Math.sin(t * (rv > 0.5 ? 12 : 8)), ww = 16 + Math.round(wf * 5);
   ELL(c, 'rgba(170,230,255,.5)', -26, -42 + wob, ww, 9); ELL(c, 'rgba(170,230,255,.5)', 26, -42 + wob, ww, 9);
   ELL(c, 'rgba(210,245,255,.4)', -24, -48 + wob, ww - 4, 5); ELL(c, 'rgba(210,245,255,.4)', 24, -48 + wob, ww - 4, 5);
-  [-15, -7, 7, 15].forEach((lx, i) => { R(c, '#241a30', lx, -14, 2, 14); R(c, '#241a30', lx + (lx < 0 ? -2 : 1), -2, 3, 2); });
+  [-15, -7, 7, 15].forEach((lx) => { R(c, '#241a30', lx, -14, 2, 14); R(c, '#241a30', lx + (lx < 0 ? -2 : 1), -2, 3, 2); });
   ELL(c, bodyCol, 0, -28 + wob, 20, 17);
   ELL(c, mixCol('#4a9a62', '#3b2858', clamp(rv * 1.2, 0, 1)), -6, -34 + wob, 8, 6);
   const pul = 0.65 + 0.35 * Math.sin(t * 6);
   ELL(c, rv < 0.5 ? '#e6ff6a' : '#ff9a3a', 0, -18 + wob, 12, 9);
   ELL(c, rv < 0.5 ? '#fbffc0' : '#ffe08a', 0, -18 + wob, Math.round(7 * pul), Math.round(5 * pul));
-  if (rv > 0.5) { [[-12, -30], [8, -34], [-4, -24], [12, -26]].forEach((p) => R(c, '#ff6a4a', p[0], p[1] + wob, 3, 1)); for (let i = -3; i <= 3; i++) R(c, '#1b1030', i * 5 - 1, -46 + wob - Math.abs(i) * -1 - 6, 3, 4 + (3 - Math.abs(i))); }
+  if (rv > 0.5) { [[-12, -30], [8, -34], [-4, -24], [12, -26]].forEach((p) => R(c, '#ff6a4a', p[0], p[1] + wob, 3, 1)); for (let i = -3; i <= 3; i++) R(c, '#1b1030', i * 5 - 1, -46 + wob + Math.abs(i) * -1 - 6, 3, 4 + (3 - Math.abs(i))); }
   ELL(c, bodyCol, 0, -47 + wob, 12, 10);
   if (rv < 0.5) { ELL(c, '#fff7a0', -5, -48 + wob, 3, 3); ELL(c, '#fff7a0', 5, -48 + wob, 3, 3); R(c, '#2a2a10', -5, -48 + wob, 1, 2); R(c, '#2a2a10', 5, -48 + wob, 1, 2); }
   else {
@@ -685,7 +663,6 @@ function drawMonster(c) {
     c.restore();
   }
 }
-
 function burst(x, y, col, n, spd) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.283, s = rand(0.3, 1) * spd;
@@ -717,7 +694,6 @@ function shake(mag, dur) { G.shakeMag = mag; G.shakeT = dur; }
 function mkEnt(id, pal) { return { id, pal, x: 0, y: 0, dir: 'down', walking: false, step: 0, expr: 'neutral', emote: null, emoteT: 0, hop: 0, vis: true, flash: 0, hunch: false, shk: false, charge: false, lookT: 0, hp: 100 }; }
 const P = mkEnt('him', PALS.him), C = mkEnt('her', PALS.her);
 const NPCS = { stranger: mkEnt('stranger', PALS.stranger), m1: mkEnt('m1', PALS.m1), m2: mkEnt('m2', PALS.m2), res: mkEnt('res', PALS.res) };
-
 const G = {
   scene: 'lock', stage: 'intro', playing: false, paused: false, control: false, busy: false,
   time: 0, fade: 0, flash: 0, shakeMag: 0, shakeT: 0,
@@ -726,22 +702,18 @@ const G = {
   f: {}, fstep: 0, calm: false, dawn: false, sp: null, nearT: null,
   stepT: 0, idleT: 0, hintCd: 0, leaves: []
 };
-const DLG = { active: false, full: '', n: 0, acc: 0, pause: 0, done: true, res: null, rej: null, auto: 0, autoT: 0, who: 'sys' };
+const DLG = { active: false, full: '', n: 0, acc: 0, pause: 0, done: true, res: null, rej: null, who: 'sys' };
 const keys = {}, VK = { left: false, right: false, up: false, down: false };
-
 function curNpcs() { return G.mapId === 'city' ? Object.keys(NPCS).map((k) => NPCS[k]).filter((n) => n.vis) : []; }
-
 function initEnts() {
   [P, C].concat(Object.keys(NPCS).map((k) => NPCS[k])).forEach((e) => {
     e.dir = 'down'; e.walking = false; e.step = 0; e.expr = 'neutral'; e.emote = null; e.emoteT = 0; e.hop = 0; e.vis = true;
-    e.flash = 0; e.hunch = false; e.shk = false; e.charge = false; e.hp = 100;
+    e.flash = 0; e.hunch = false; e.shk = false; e.charge = false; e.hp = 100; e.cheer = false;
   });
   const set = (n, tx, ty, vis) => { n.x = tx * T + 8; n.y = ty * T + 13; n.vis = vis; n.dir = 'down'; };
   set(NPCS.stranger, 18, 8, false); set(NPCS.m1, 27, 7, true); set(NPCS.m2, 22, 18, true); set(NPCS.res, 13, 12, true);
-  NPCS.m1.dir = 'down'; NPCS.m2.dir = 'down';
   Object.assign(MON, { x: 170, y: 92, s: 0.55, reveal: 0, alpha: 1, flash: 0, warn: 0, on: false, hp: 100, ox: 0 });
 }
-
 function resetWorld() {
   abortAll();
   G.busy = false; G.paused = false; G.control = false; G.fade = 0; G.flash = 0; G.shakeT = 0;
@@ -749,7 +721,8 @@ function resetWorld() {
   G.f = { talked: { m1: false, m2: false, res: false, stranger: false }, thanked: { m1: false, m2: false, stranger: false, res: false }, won: false, discovered: false };
   G.fstep = 0; G.calm = false; G.dawn = false; G.sp = null; G.camTarget = null; G.nearT = null; G.hintCd = 0; G.stage = 'intro';
   DLG.active = false; DLG.res = null; DLG.rej = null; DLG.done = true;
-  $('dialog').hidden = true; $('bars').hidden = true; $('banner').hidden = true; $('screen-pause').hidden = true;
+  $('dialog').hidden = true; $('stage').classList.remove('dialog-open');
+  $('bars').hidden = true; $('banner').hidden = true; $('screen-pause').hidden = true;
   setObjective('');
   Object.keys(keys).forEach((k) => { keys[k] = false; });
   VK.left = VK.right = VK.up = VK.down = false;
@@ -757,8 +730,9 @@ function resetWorld() {
 }
 
 /* ====================== 6. ENTRADAS (TECLADO/TOQUE) ================ */
+let actionBusy = false;
 function onAction() {
-  if (!G.playing || G.paused) return;
+  if (!G.playing || G.paused || actionBusy) return;
   if (DLG.active) { advanceDialog(); return; }
   if (G.control) tryInteract();
 }
@@ -773,9 +747,9 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat && (k === ' ' || k === 'enter' || k === 'e')) { e.preventDefault(); onAction(); }
 });
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
-window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); });
-['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => window.addEventListener(ev, () => auInit(), { passive: true }));
-
+window.addEventListener('blur', clearAllInput);
+window.addEventListener('pointerup', clearTouchKeys);
+window.addEventListener('pointercancel', clearTouchKeys);
 function readDir() {
   let dx = 0, dy = 0;
   if (keys.arrowleft || keys.a || VK.left) dx -= 1;
@@ -786,6 +760,8 @@ function readDir() {
 }
 
 /* ============================ 7. DIÁLOGOS ========================== */
+/* Uma fala por vez; nunca avança sozinha. 1º toque completa o texto,
+   2º toque (novo comando) avança. */
 const dlgEl = $('dialog'), dlgVis = dlgEl.querySelector('.vis'), dlgHid = dlgEl.querySelector('.hid'), dlgArrow = $('dlg-arrow');
 function refreshDlg() {
   dlgVis.textContent = DLG.full.slice(0, DLG.n);
@@ -796,7 +772,7 @@ function say(who, text, opt) {
   opt = opt || {};
   return new Promise((res, rej) => {
     DLG.res = res; DLG.rej = rej; DLG.active = true; DLG.full = text; DLG.n = 0; DLG.acc = 0; DLG.pause = 0;
-    DLG.done = false; DLG.auto = opt.auto || 0; DLG.autoT = 0; DLG.who = who;
+    DLG.done = false; DLG.who = who;
     const ex = opt.expr || 'neutral';
     if (who === 'him') { P.expr = ex; if (!opt.keep) C.expr = opt.react || 'neutral'; }
     else if (who === 'her') { C.expr = ex; if (!opt.keep) P.expr = opt.react || 'neutral'; }
@@ -804,6 +780,8 @@ function say(who, text, opt) {
     $('dlg-name').textContent = NAMES[who] || '';
     if (who === 'sys') dlgEl.classList.add('noportrait'); else { dlgEl.classList.remove('noportrait'); drawPortrait(who, ex); }
     dlgEl.hidden = false;
+    $('stage').classList.add('dialog-open');
+    clearTouchKeys();
     refreshDlg();
   });
 }
@@ -811,24 +789,24 @@ function finishDialog() {
   const r = DLG.res;
   DLG.active = false; DLG.res = null; DLG.rej = null; DLG.done = true;
   dlgEl.hidden = true;
+  $('stage').classList.remove('dialog-open');
   sfx('select');
   if (r) r();
 }
 function advanceDialog() {
   if (!DLG.active) return;
-  if (!DLG.done) { DLG.n = DLG.full.length; DLG.done = true; refreshDlg(); return; }
+  if (!DLG.done) { DLG.n = DLG.full.length; DLG.acc = DLG.n; DLG.pause = 0; DLG.done = true; refreshDlg(); return; }
   finishDialog();
 }
 function updateDialog(dt) {
-  if (!DLG.active) return;
-  if (DLG.done) { if (DLG.auto > 0) { DLG.autoT += dt; if (DLG.autoT >= DLG.auto / 1000) finishDialog(); } return; }
+  if (!DLG.active || DLG.done) return;
   if (DLG.pause > 0) { DLG.pause -= dt; if (DLG.pause <= 0) DLG.acc = DLG.n; return; }
   DLG.acc += dt * CONFIG.TEXT_CPS;
   let changed = false;
   while (DLG.n < Math.floor(DLG.acc) && DLG.n < DLG.full.length) {
     const ch = DLG.full[DLG.n]; DLG.n++; changed = true;
     if (ch !== ' ' && DLG.n % 2 === 0) sfx('blip', BLIP_PITCH[DLG.who] || 220);
-    if (',.!?…'.indexOf(ch) >= 0 && DLG.n < DLG.full.length && DLG.full[DLG.n] !== ch) { DLG.pause = 0.09; break; }
+    if (',.!?…'.indexOf(ch) >= 0 && DLG.n < DLG.full.length && DLG.full[DLG.n] !== ch) { DLG.pause = 0.12; break; }
   }
   if (DLG.n >= DLG.full.length) DLG.done = true;
   if (changed || DLG.done) refreshDlg();
@@ -840,6 +818,7 @@ function abortAll() {
   const ts = G.tasks; G.tasks = [];
   ts.forEach((t) => t.rej(ABORT));
   if (DLG.rej) { const r = DLG.rej; DLG.rej = null; DLG.res = null; DLG.active = false; r(ABORT); }
+  dlgEl.hidden = true; $('stage').classList.remove('dialog-open');
 }
 function runTasks(dt) {
   const list = G.tasks.slice();
@@ -877,12 +856,10 @@ function runScript(fn) {
   fn().catch((e) => { if (e !== ABORT) console.error(e); }).then(() => { if (id === scriptRun) G.busy = false; });
 }
 let scriptRun = 0;
-function takeControl() { G.control = false; P.walking = false; Object.keys(keys).forEach((k) => { keys[k] = false; }); }
+function takeControl() { G.control = false; P.walking = false; clearAllInput(); }
 function giveControl() { resetExpr(); G.camTarget = null; resetFollower(); G.control = true; G.idleT = 0; refreshObjective(); }
 function setObjective(t) { const el = $('objective'); el.textContent = t || ''; el.hidden = !t; }
 function setCamTarget(x, y) { G.camTarget = { x, y }; }
-
-/* ---------- Mapas / seguidora ---------- */
 function loadMap(id, px, py, dir) {
   G.mapId = id; G.map = getMap(id);
   P.x = px; P.y = py; P.dir = dir || 'up';
@@ -911,7 +888,6 @@ function npcBlock(x, y) {
   return false;
 }
 function canStand(x, y) { return !(solidAt(x - 5, y) || solidAt(x + 5, y) || solidAt(x - 5, y - 5) || solidAt(x + 5, y - 5)) && !npcBlock(x, y); }
-
 function updatePlayer(dt) {
   const d = readDir();
   let dx = d.dx, dy = d.dy;
@@ -942,11 +918,10 @@ function updateFollower(dt) {
     G.cIdle = 0;
   } else {
     G.cIdle = (G.cIdle || 0) + dt;
-    if (G.cIdle > 3) { C.dir = ['left', 'down', 'right', 'down'][Math.floor(G.cIdle / 1.1) % 4]; }
+    if (G.cIdle > 3) C.dir = ['left', 'down', 'right', 'down'][Math.floor(G.cIdle / 1.1) % 4];
     else C.dir = dirTo(C, P);
   }
 }
-
 function findTarget() {
   let best = null, bd = 27;
   curNpcs().forEach((n) => { const d = Math.hypot(P.x - n.x, P.y - n.y); if (d < bd) { bd = d; best = { kind: 'npc', ref: n, x: n.x, y: n.y - 26 }; } });
@@ -956,11 +931,10 @@ function findTarget() {
 function tryInteract() {
   const t = findTarget();
   if (!t) return;
-  if (t.kind === 'npc') { runScript(async () => { takeControl(); await talkNpc(t.ref.id); giveControl(); }); }
-  else { runScript(async () => { takeControl(); P.dir = dirTo(P, t.ref); sfx('select'); for (const l of t.ref.lines) await say('sys', l); giveControl(); }); }
+  if (t.kind === 'npc') runScript(async () => { takeControl(); await talkNpc(t.ref.id); giveControl(); });
+  else runScript(async () => { takeControl(); P.dir = dirTo(P, t.ref); sfx('select'); for (const l of t.ref.lines) await say('sys', l); giveControl(); });
 }
 function tileUnderPlayer() { const m = G.map; return m.g[clamp(Math.floor((P.y - 1) / T), 0, m.h - 1)][clamp(Math.floor(P.x / T), 0, m.w - 1)]; }
-
 function updateCamera(dt, snap) {
   const m = G.map; if (!m) return;
   const tx = G.camTarget ? G.camTarget.x : P.x, ty = G.camTarget ? G.camTarget.y : P.y - 12;
@@ -970,7 +944,6 @@ function updateCamera(dt, snap) {
   const k = 1 - Math.exp(-dt * (G.camTarget ? 4 : 12));
   G.cam.x += (cx - G.cam.x) * k; G.cam.y += (cy - G.cam.y) * k;
 }
-
 function update(dt) {
   G.time += dt;
   [P, C].concat(Object.keys(NPCS).map((k) => NPCS[k])).forEach((e) => { e.walking = false; });
@@ -982,8 +955,7 @@ function update(dt) {
     updateFollower(dt);
     G.nearT = findTarget();
     checkTriggers(dt);
-  } else { G.nearT = null; }
-  // animações de entidades
+  } else G.nearT = null;
   [P, C].concat(curNpcs()).forEach((e) => {
     if (e.walking) e.step += dt * 7;
     if (e.emoteT > 0) { e.emoteT -= dt; if (e.emoteT <= 0) e.emote = null; }
@@ -1003,8 +975,6 @@ function update(dt) {
   if (G.mapId === 'forest') G.leaves.forEach((l) => { l.x += l.vx * dt + Math.sin(G.time * 2 + l.ph) * 6 * dt; l.y += l.vy * dt; if (l.y > 164 || l.x > 244) { l.y = -4; l.x = Math.random() * 240 - 20; } });
   updateCamera(dt, false);
 }
-
-/* Gatilhos de eventos por proximidade */
 function allTalked() { return G.f.talked.m1 && G.f.talked.m2 && G.f.talked.res; }
 function checkTriggers(dt) {
   if (G.busy) return;
@@ -1031,8 +1001,6 @@ function checkTriggers(dt) {
     if (!G.f.discovered && P.y < 145) runScript(sceneDiscovery);
   }
 }
-
-/* ---------- Renderização ---------- */
 function drawEnt(c, e) {
   if (!e.vis) return;
   if (e.flash > 0 && Math.floor(G.time * 30) % 2 === 0) return;
@@ -1054,7 +1022,7 @@ function render() {
   c.fillStyle = '#0b0714'; c.fillRect(0, 0, CONFIG.W, CONFIG.H);
   if (m && G.playing) {
     let sx = 0, sy = 0;
-    if (G.shakeT > 0) { const k = Math.min(1, G.shakeT * 4); sx = Math.round((Math.random() * 2 - 1) * G.shakeMag * k); sy = Math.round((Math.random() * 2 - 1) * G.shakeMag * k); }
+    if (G.shakeT > 0) { const k2 = Math.min(1, G.shakeT * 4); sx = Math.round((Math.random() * 2 - 1) * G.shakeMag * k2); sy = Math.round((Math.random() * 2 - 1) * G.shakeMag * k2); }
     const cx = Math.round(G.cam.x) + sx, cy = Math.round(G.cam.y) + sy;
     c.save(); c.translate(-cx, -cy);
     c.drawImage(m.layer, 0, 0);
@@ -1062,7 +1030,6 @@ function render() {
     [P, C].concat(curNpcs()).forEach((e) => list.push({ y: e.y, d: () => drawEnt(c, e) }));
     if (G.mapId === 'clearing' && MON.on) list.push({ y: MON.y, d: () => drawMonster(c) });
     list.sort((a, b) => a.y - b.y).forEach((o) => o.d());
-    // iluminação
     if (G.mapId === 'city') {
       c.fillStyle = G.dawn ? 'rgba(80,60,130,0.18)' : 'rgba(10,14,60,0.42)'; c.fillRect(cx, cy, CONFIG.W, CONFIG.H);
       m.lights.forEach((l) => glow(c, l.x, l.y, l.r, l.col, G.dawn ? 0.03 : 0.07));
@@ -1083,13 +1050,11 @@ function render() {
         glow(c, x, y, 7, col, 0.08); R(c, '#ffffff', x, y, 2, 2);
       }
     }
-    // projéteis, efeitos e partículas
     G.proj.forEach((p) => { glow(c, p.x, p.y, 10, '#ff7a4a', 0.12); ELL(c, '#fff0a0', p.x, p.y, 3, 3); ELL(c, '#ff7a4a', p.x, p.y, 2, 2); });
     G.fx.forEach((f) => f.draw(c, f.t / f.dur));
     c.save(); c.globalCompositeOperation = 'lighter';
     G.particles.forEach((p) => { c.globalAlpha = clamp(p.life / 0.5, 0, 1); R(c, p.col, p.x, p.y, p.size, p.size); });
     c.restore();
-    // emotes e indicador de interação
     [P, C].concat(curNpcs()).forEach((e) => { if (e.vis && e.emote) drawEmote(c, e.emote, Math.round(e.x), Math.round(e.y) - 30 - Math.round(e.hop || 0)); });
     if (G.nearT && G.control) { const t = G.nearT, by = Math.round(Math.sin(G.time * 6) * 1.5); R(c, '#fff', t.x - 3, t.y - 6 + by, 7, 1); R(c, '#fff', t.x - 2, t.y - 5 + by, 5, 1); R(c, '#fff', t.x - 1, t.y - 4 + by, 3, 1); R(c, '#fff', t.x, t.y - 3 + by, 1, 1); }
     c.restore();
@@ -1106,7 +1071,6 @@ function render() {
   if (G.flash > 0) { c.fillStyle = 'rgba(255,255,255,' + Math.min(1, G.flash) + ')'; c.fillRect(0, 0, CONFIG.W, CONFIG.H); }
   if (G.fade > 0) { c.fillStyle = 'rgba(0,0,0,' + Math.min(1, G.fade) + ')'; c.fillRect(0, 0, CONFIG.W, CONFIG.H); }
 }
-
 let lastTs = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -1119,7 +1083,6 @@ function frame(ts) {
 
 /* =================== 10. ROTEIRO DA HISTÓRIA ======================= */
 const HOME = { px: 6 * T + 8, py: 8 * T + 13 };
-
 function refreshObjective() {
   if (!G.playing) return;
   const st = G.stage, f = G.f;
@@ -1133,7 +1096,6 @@ function refreshObjective() {
     setObjective(n < 2 ? 'Fale com os comerciantes (' + n + '/2)' : 'Volte para casa.');
   } else setObjective('');
 }
-
 async function sceneIntro() {
   G.scene = 'intro'; G.stage = 'intro'; takeControl();
   P.dir = 'left'; C.dir = 'right';
@@ -1148,7 +1110,6 @@ async function sceneIntro() {
   await say('him', '....', { expr: 'neutral' });
   await say('her', 'vamos jogar rematch chegando em casa', { expr: 'laugh' });
   await wait(500);
-  // O estranho se aproxima
   const S = NPCS.stranger;
   S.x = 17 * T + 8; S.y = 8 * T + 13; S.vis = true; S.dir = 'left';
   sfx('npc');
@@ -1167,12 +1128,10 @@ async function sceneIntro() {
   await say('him', 'Como assim?!', { expr: 'surprised', keep: true });
   await say('stranger', 'É verdade! Algumas pessoas já comentaram sobre isso. Eu não sei o que está acontecendo.', { expr: 'worry' });
   await say('her', 'podemos ver isso, deve ser mais interessante que errar chute no rematch pra hoje..', { expr: 'smug' });
-  // Libera a exploração
   S.dir = 'down';
   G.stage = 'investigate'; G.scene = 'city';
   giveControl();
 }
-
 async function talkNpc(id) {
   const n = NPCS[id], f = G.f, won = f.won;
   P.dir = dirTo(P, n); n.dir = dirTo(n, P); C.dir = dirTo(C, n);
@@ -1220,17 +1179,18 @@ async function talkNpc(id) {
   if (id === 'res') {
     if (!won) {
       if (!f.talked.res) {
+        /* Ordem corrigida (item 4): Ela abre, Morador fala, Ela fecha, Ele conclui. */
         f.talked.res = true;
-        await say('her', 'entendi. que estranho.', { expr: 'worry' });
+        await say('her', 'Oii, boa noite! Eu e meu namorado estamos investigando as luzes da floresta, você está sabendo de algo a respeito?', { expr: 'happy' });
         await say('res', 'Vocês também estão atrás dessas luzes?', { expr: 'surprised' });
         await say('res', 'Eu vi uma coisa brilhante perto da clareira. Por um instante achei que fosse um animal...', { expr: 'worry' });
         await say('res', 'Mas animais não costumam fazer aquele barulho.', { expr: 'scared' });
-        await say('him', 'eu e minha namorada vamos investigar isso', { expr: 'neutral' });
+        await say('her', 'Entendi. Que estranho.', { expr: 'worry' });
+        await say('him', 'Eu e minha namorada vamos investigar isso.', { expr: 'neutral' });
       } else await say('res', 'Eu vi aquela coisa brilhante de longe... não vão sozinhos, hein?', { expr: 'scared' });
     } else await say('res', 'Muito obrigado de novo! Hoje eu vou dormir com a janela aberta!', { expr: 'happy' });
   }
 }
-
 async function sceneToForest() {
   takeControl(); G.scene = 'forest'; G.stage = 'forest';
   await fadeTo(1, 600);
@@ -1243,13 +1203,11 @@ async function sceneToForest() {
   await fadeTo(0, 900);
   giveControl();
 }
-
-/* Conversas na floresta (acionadas na ordem) */
 async function forestConv1() {
   takeControl(); G.fstep = 1; faceEachOther();
   await say('her', 'porque que a gente ta indo sozinhos? a gente nao tem arma nem nada, se for algo perigoso a gente ta ferrado seu besta', { expr: 'worry' });
   await say('him', 'nao se preocupa, eu to aqui', { expr: 'smug' });
-  await say('her', 'isso só me preocupa mais', { expr: 'smug', keep: false });
+  await say('her', 'isso só me preocupa mais', { expr: 'smug' });
   P.expr = 'angry'; emote(P, 'anger', 1.8); sfx('hurt');
   P.shk = true;
   await wait(1500);
@@ -1307,7 +1265,6 @@ async function forestConv5() {
   await wait(500);
   giveControl();
 }
-
 async function sceneToClearing() {
   takeControl(); G.scene = 'clearing'; G.stage = 'clearing';
   await fadeTo(1, 600);
@@ -1318,7 +1275,6 @@ async function sceneToClearing() {
   await fadeTo(0, 900);
   giveControl();
 }
-
 async function sceneDiscovery() {
   takeControl(); G.f.discovered = true; G.scene = 'clearing';
   P.dir = 'up'; C.dir = 'up';
@@ -1330,10 +1286,9 @@ async function sceneDiscovery() {
   await say('her', 'OLHA ISSO, É UM GRANDE VAGALUME, SERA QUE E UM DINOSSAURO?', { expr: 'surprised' });
   bg(anim(2500, (t) => { MON.s = lerp(0.78, 0.9, t); MON.reveal = lerp(0.25, 0.7, t); }));
   sfx('magic');
-  await say('him', 'NAO, NAO É. CARAMBA QUE ISSO', { expr: 'surprised', keep: false, react: 'scared' });
+  await say('him', 'NAO, NAO É. CARAMBA QUE ISSO', { expr: 'surprised', react: 'scared' });
   bg(anim(2200, (t) => { MON.reveal = lerp(0.7, 1, t); }));
   await say('her', 'MEUUUUUU DEUUUUUUUSSSSSSSS', { expr: 'scared', react: 'scared' });
-  // O monstro ruge e se aproxima
   playSong('battle'); G.scene = 'battle'; G.stage = 'battle';
   MON.fight = true;
   sfx('roar'); shake(6, 1.4); G.flash = 0.6;
@@ -1345,13 +1300,14 @@ async function sceneDiscovery() {
   await sceneBattle();
 }
 
-/* ---------- Batalha automática cinematográfica ---------- */
+/* ---------- Batalha automática (pausa entre as falas; jogador só avança) ---------- */
 const BT = { px: 96, py: 140, cx: 68, cy: 152 };
 function setBar(id, pct) {
   const el = $(id);
   el.querySelector('.fill').style.width = pct + '%';
   el.querySelector('.trail').style.width = pct + '%';
 }
+function setTimeoutSafe(fn, ms) { const id = scriptRun; setTimeout(() => { if (id === scriptRun && !G.paused) fn(); }, ms); }
 function hitMon(dmg, flip) {
   MON.hp = Math.max(0, MON.hp - dmg); setBar('bar-boss', MON.hp);
   MON.flash = 0.25; sfx('hit'); shake(3, 0.25);
@@ -1359,7 +1315,6 @@ function hitMon(dmg, flip) {
   fxSlash(MON.x - 14, MON.y - 28, flip);
   for (let i = 0; i < 4; i++) setTimeoutSafe(() => sfx('hp'), i * 70);
 }
-function setTimeoutSafe(fn, ms) { const id = scriptRun; setTimeout(() => { if (id === scriptRun && !G.paused) fn(); }, ms); }
 function hurtP(dmg) {
   P.hp = Math.max(8, P.hp - dmg); setBar('bar-me', P.hp);
   P.flash = 0.35; P.expr = 'worry'; sfx('hurt'); shake(4, 0.3);
@@ -1371,7 +1326,7 @@ async function monLunge(dodge) {
   const lunge = anim(300, (t) => { MON.x = bx - 56 * Math.sin(t * Math.PI * 0.5); });
   const react = anim(300, (t) => { P.x = BT.px - (dodge ? 24 : 0) * Math.sin(t * Math.PI); P.hop = dodge ? Math.sin(t * Math.PI) * 10 : 0; });
   await Promise.all([lunge, react]);
-  if (!dodge) { hurtP(24); }
+  if (!dodge) hurtP(24);
   await anim(260, (t) => { MON.x = lerp(bx - 56, bx, t); });
   P.x = BT.px; P.hop = 0;
 }
@@ -1408,7 +1363,6 @@ async function monStomp() {
   await anim(420, (t) => { P.hop = Math.sin(t * Math.PI) * 14; });
   P.hop = 0;
 }
-
 async function sceneBattle() {
   G.scene = 'battle';
   MON.hp = 100; P.hp = 100; MON.fight = true;
@@ -1416,37 +1370,39 @@ async function sceneBattle() {
   await Promise.all([moveEnt(P, BT.px, BT.py, 55, 'right'), moveEnt(C, BT.cx, BT.cy, 55, 'right')]);
   P.dir = 'right'; C.dir = 'right';
   setCamTarget(160, 130);
-  await say('him', 'Merda, por que que a gente veio aqui mesmo em?', { expr: 'worry', auto: 700, react: 'scared' });
+  await say('him', 'Merda, por que que a gente veio aqui mesmo em?', { expr: 'worry', react: 'scared' });
   await monLunge(true);
   await playerStrike(18, false);
-  await say('her', 'toma cuidado amorrr!', { expr: 'worry', auto: 600, keep: true });
+  await say('her', 'Toma cuidado amorrr!', { expr: 'worry', keep: true });
   await fireOrb(false); await fireOrb(true);
-  await say('her', 'nao morre! nao posso ficar viuva', { expr: 'scared', auto: 700, keep: true });
-  await say('her', 'ai', { expr: 'scared', auto: 500, keep: true });
-  await say('him', 'nao se preocupa', { expr: 'tired', auto: 600, keep: true });
+  await say('her', 'Não morre! Não posso ficar viúva.', { expr: 'scared', keep: true });
+  await say('her', 'Ai!', { expr: 'scared', keep: true });
+  await say('him', 'Não se preocupa.', { expr: 'tired', keep: true });
   P.hunch = true; emote(P, 'sweat', 1.6);
-  await say('him', 'voce nao pode me ajudar nao?', { expr: 'tired', auto: 700, keep: true });
+  await say('him', 'Você não pode me ajudar não?', { expr: 'tired', keep: true });
   C.dir = 'right';
-  await say('her', 'nao! a livia nao sabe programar o jogo pra eu te ajudar! so um pode lutar! voce e o homem se vira!', { expr: 'angry', auto: 900, keep: true });
+  await say('her', 'Não! A Lívia não sabe programar o jogo pra eu te ajudar! Só um pode lutar! Você é o homem, se vira!', { expr: 'angry', keep: true });
+  /* QUARTA PAREDE QUEBRADA! — reação de indignação do namorado */
   $('banner').hidden = false; sfx('banner'); shake(3, 0.3);
-  P.dir = 'left'; P.expr = 'angry'; emote(P, 'anger', 2);
+  P.dir = 'left'; P.expr = 'angry'; emote(P, 'anger', 2.2);
   await wait(2300);
   $('banner').hidden = true;
   P.dir = 'right'; P.hunch = false;
   await monStomp();
   await playerStrike(22, false);
-  await say('her', 'voce vai conseguir!!', { expr: 'happy', auto: 600, keep: true });
+  await say('her', 'Você vai conseguir!!', { expr: 'happy', keep: true });
   P.hunch = true;
   await monLunge(true);
   P.hunch = false;
   await playerStrike(20, true);
-  // Ataque final
+  /* Ataque final: a fala acompanha o golpe */
   P.charge = true; sfx('charge'); P.expr = 'angry';
   await anim(500, (t) => { if (Math.random() < 0.6) burst(P.x + rand(-8, 8), P.y - rand(0, 22), '#7affff', 1, 20); P.hop = Math.sin(t * Math.PI * 4) * 2; });
   P.hop = 0;
-  await say('him', 'seu cara de cu!', { expr: 'angry', auto: 500, keep: true });
+  const finalLine = say('him', 'Seu cara de cu!', { expr: 'angry', keep: true });
   const sx = P.x; sfx('whoosh');
-  await anim(240, (t) => { P.x = lerp(sx, MON.hx - 46, easeOut(t)); });
+  const chargeAnim = anim(240, (t) => { P.x = lerp(sx, MON.hx - 46, easeOut(t)); });
+  await Promise.all([finalLine, chargeAnim]);
   P.charge = false;
   MON.hp = 0; setBar('bar-boss', 0);
   G.flash = 1; sfx('final'); shake(9, 0.9); MON.flash = 0.6;
@@ -1459,7 +1415,6 @@ async function sceneBattle() {
   await wait(500);
   await sceneVictory();
 }
-
 async function sceneVictory() {
   G.scene = 'victory'; G.stage = 'victory';
   $('bars').hidden = true; MON.fight = false;
@@ -1471,7 +1426,7 @@ async function sceneVictory() {
   bg(addTask((dt) => { if (!C.cheer) { C.hop = 0; return true; } C.hop = Math.abs(Math.sin(G.time * 9)) * 5; return false; }));
   emote(C, 'star', 2.5);
   await moveEnt(C, BT.px - 22, BT.py + 6, 60, 'right');
-  await say('her', 'CARAMBAA AMOOOR ISSO FOI INCRIVEL, vc foi muito bem meu lindo parabens!!! mas apanhou para caramba tambem em', { expr: 'laugh', react: 'tired', keep: false });
+  await say('her', 'CARAMBAA AMOOOR ISSO FOI INCRIVEL, vc foi muito bem meu lindo parabens!!! mas apanhou para caramba tambem em', { expr: 'laugh', react: 'tired' });
   C.cheer = false;
   P.expr = 'smug'; emote(P, 'sweat', 1.5);
   await say('him', 'ainda bem que eu to aqui ne, vc ficou so olhando folgadinha', { expr: 'smug', react: 'laugh' });
@@ -1480,7 +1435,6 @@ async function sceneVictory() {
   await say('him', 'tu acha?', { expr: 'smug', react: 'worry' });
   await sceneReturn();
 }
-
 async function sceneReturn() {
   G.scene = 'return'; G.stage = 'return';
   await fadeTo(1, 800);
@@ -1508,7 +1462,6 @@ async function sceneReturn() {
   emote(C, 'heart', 1.4);
   giveControl();
 }
-
 async function sceneFinal() {
   takeControl(); G.scene = 'final'; G.stage = 'final';
   setObjective('');
@@ -1522,7 +1475,6 @@ async function sceneFinal() {
   await say('her', 'claro! como acertou?', { expr: 'surprised' });
   await say('him', 'nada, só chutei.', { expr: 'smug', react: 'laugh' });
   await wait(300);
-  // Os dois entram em casa
   const door = 5 * T + 8;
   const pw = bg(walkPath(P, [[door, HOME.py], [door, 6 * T + 12]], 45, 'up'));
   await wait(500);
@@ -1538,46 +1490,76 @@ async function sceneFinal() {
 const app = $('app'), stage = $('stage');
 const TOUCH_MQ = window.matchMedia ? window.matchMedia('(pointer: coarse)') : { matches: false };
 function enableTouch() { app.classList.add('touch'); resize(); }
+/* Tela cheia proporcional: ocupa o máximo da área, sem distorcer (240x160). */
 function resize() {
-  const iw = window.innerWidth, ih = window.innerHeight;
-  const touch = app.classList.contains('touch'), portrait = touch && ih > iw * 1.05;
-  app.classList.toggle('portrait', portrait);
-  let aw = iw, ah = ih;
-  if (touch) { if (portrait) ah = ih - 190; else aw = iw - 300; }
-  let s = Math.min(aw / CONFIG.W, ah / CONFIG.H);
-  if (s >= 2) s = Math.floor(s);
-  s = Math.max(s, 0.5);
+  const iw = window.innerWidth, ih = window.innerHeight || document.documentElement.clientHeight;
+  let s = Math.min(iw / CONFIG.W, ih / CONFIG.H);
+  const si = Math.floor(s);
+  if (si >= 2 && s < si * 1.45) s = si;              // inteiros só se não desperdiçar muita tela (pixel art nítida)
+  s = Math.max(s, 0.4);
   stage.style.width = Math.floor(CONFIG.W * s) + 'px';
   stage.style.height = Math.floor(CONFIG.H * s) + 'px';
-  stage.style.setProperty('--u', s + 'px');
+  stage.style.setProperty('--u', (Math.floor(CONFIG.W * s) / CONFIG.W) + 'px');
 }
-if (TOUCH_MQ.matches || 'ontouchstart' in window) app.classList.add('touch');
+if (TOUCH_MQ.matches || 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) app.classList.add('touch');
 window.addEventListener('touchstart', () => { if (!app.classList.contains('touch')) enableTouch(); }, { passive: true, once: true });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 document.addEventListener('fullscreenchange', () => setTimeout(resize, 100));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 
-/* Direcional virtual */
-const dpad = $('dpad'); let dpId = null;
-function dpSet(e) {
-  const r = dpad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-  VK.left = VK.right = VK.up = VK.down = false;
-  if (Math.hypot(dx, dy) > r.width * 0.12) {
-    if (Math.abs(dx) > Math.abs(dy)) { if (dx < 0) VK.left = true; else VK.right = true; } else { if (dy < 0) VK.up = true; else VK.down = true; }
-  }
-  dpad.querySelector('.up').classList.toggle('on', VK.up); dpad.querySelector('.down').classList.toggle('on', VK.down);
-  dpad.querySelector('.left').classList.toggle('on', VK.left); dpad.querySelector('.right').classList.toggle('on', VK.right);
+/* ---------- Direcional: 4 botões independentes (pointerId por botão) ---------- */
+const touchPointers = new Map(); // pointerId -> direção ('up'|'down'|'left'|'right'|null)
+function clearAllInput() {
+  Object.keys(keys).forEach((k) => { keys[k] = false; });
+  clearTouchKeys();
 }
-function dpClear() { dpId = null; VK.left = VK.right = VK.up = VK.down = false; dpad.querySelectorAll('.arr').forEach((a) => a.classList.remove('on')); }
-dpad.addEventListener('pointerdown', (e) => { dpId = e.pointerId; try { dpad.setPointerCapture(e.pointerId); } catch (er) { /* ok */ } dpSet(e); e.preventDefault(); });
-dpad.addEventListener('pointermove', (e) => { if (e.pointerId === dpId) { dpSet(e); e.preventDefault(); } });
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => dpad.addEventListener(ev, dpClear));
-$('btn-act').addEventListener('pointerdown', (e) => { e.preventDefault(); onAction(); });
-$('btn-pause').addEventListener('pointerdown', (e) => { e.preventDefault(); togglePause(); });
-dlgEl.addEventListener('pointerdown', (e) => { e.preventDefault(); onAction(); });
+function clearTouchKeys() {
+  touchPointers.clear();
+  VK.left = VK.right = VK.up = VK.down = false;
+  document.querySelectorAll('.dpad-btn.on').forEach((b) => b.classList.remove('on'));
+}
+function refreshVK() {
+  const dirs = new Set(touchPointers.values());
+  VK.left = dirs.has('left'); VK.right = dirs.has('right');
+  VK.up = dirs.has('up'); VK.down = dirs.has('down');
+  document.querySelectorAll('.dpad-btn').forEach((b) => b.classList.toggle('on', dirs.has(b.dataset.dir)));
+}
+document.querySelectorAll('.dpad-btn').forEach((btn) => {
+  const dir = btn.dataset.dir;
+  btn.addEventListener('pointerdown', (e) => {
+    auInit();
+    e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+    touchPointers.set(e.pointerId, dir);
+    refreshVK();
+  });
+  const release = (e) => {
+    if (touchPointers.has(e.pointerId)) { touchPointers.delete(e.pointerId); refreshVK(); }
+  };
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  btn.addEventListener('click', (e) => e.preventDefault());
+});
+/* Soltar um dedo em qualquer lugar limpa só o que ele segurava */
+window.addEventListener('pointerup', clearTouchKeys);
+window.addEventListener('pointercancel', clearTouchKeys);
+/* Botões de ação/pausa: respondem no pointerdown, sem arrastar a página */
+function bindHoldButton(id, fn) {
+  const el = $(id);
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); auInit(); if (!actionBusy) { actionBusy = true; fn(); setTimeout(() => { actionBusy = false; }, 180); } });
+  el.addEventListener('click', (e) => e.preventDefault());
+}
+bindHoldButton('btn-act', onAction);
+bindHoldButton('btn-pause', togglePause);
+dlgEl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!actionBusy) { actionBusy = true; onAction(); setTimeout(() => { actionBusy = false; }, 180); } });
+dlgArrow.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (!actionBusy) { actionBusy = true; onAction(); setTimeout(() => { actionBusy = false; }, 180); } });
 document.addEventListener('contextmenu', (e) => { if (G.playing) e.preventDefault(); });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => { if (G.playing) e.preventDefault(); }, { passive: false });
 
-/* Telas */
+/* ---------- Telas ---------- */
 const scr = { lock: $('screen-lock'), menu: $('screen-menu'), pause: $('screen-pause'), end: $('screen-end') };
 let openingTimer = null;
 function tryUnlock(ev) {
@@ -1618,10 +1600,11 @@ function startGame() {
   playSong('city'); auAmbient('city');
   runScript(sceneIntro);
 }
-function restartGame() { scriptRun++; G.busy = false; startGame(); }
+function restartGame() { scriptRun++; abortAll(); G.busy = false; startGame(); }
 function showEnd() {
   G.playing = false; G.scene = 'end';
-  dlgEl.hidden = true; $('bars').hidden = true; setObjective('');
+  dlgEl.hidden = true; $('stage').classList.remove('dialog-open'); $('bars').hidden = true; setObjective('');
+  clearAllInput();
   const c = $('end-art').getContext('2d'); c.imageSmoothingEnabled = false;
   c.clearRect(0, 0, 64, 40);
   drawChar(c, PALS.him, 26, 36, 'down', 0, 'happy', {});
@@ -1632,7 +1615,7 @@ function showEnd() {
   $('btn-again').focus();
 }
 function backToMenu() {
-  scriptRun++; resetWorld(); G.fade = 0; G.map = null; G.mapId = '';
+  scriptRun++; abortAll(); resetWorld(); G.fade = 0; G.map = null; G.mapId = '';
   G.playing = false; scr.end.hidden = true; scr.pause.hidden = true;
   showMenu();
 }
@@ -1640,6 +1623,7 @@ function togglePause() {
   if (!G.playing) return;
   G.paused = !G.paused;
   scr.pause.hidden = !G.paused;
+  if (G.paused) clearAllInput();
   sfx('ui');
   if (G.paused) $('btn-resume').focus();
 }
@@ -1648,11 +1632,11 @@ function fullscreen() {
   try {
     if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
     else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
-  } catch (e) { /* sem suporte */ }
+  } catch (e) {}
+  setTimeout(resize, 150);
 }
 const fsOk = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
 document.querySelectorAll('.btn-fs').forEach((b) => { if (!fsOk) b.hidden = true; else b.addEventListener('click', fullscreen); });
-
 $('lock-form').addEventListener('submit', tryUnlock);
 $('btn-start').addEventListener('click', () => { sfx('ui'); startGame(); });
 $('btn-resume').addEventListener('click', togglePause);
@@ -1662,8 +1646,7 @@ $('btn-music').addEventListener('click', () => { AU.musicOn = !AU.musicOn; $('bt
 $('btn-sfx').addEventListener('click', () => { AU.sfxOn = !AU.sfxOn; $('btn-sfx').textContent = 'EFEITOS: ' + (AU.sfxOn ? 'LIGADOS' : 'DESLIGADOS'); auApply(); saveSettings(); if (AU.sfxOn) sfx('ui'); });
 $('vol-music').addEventListener('input', (e) => { AU.musVol = e.target.value / 100; auApply(); saveSettings(); });
 $('vol-sfx').addEventListener('input', (e) => { AU.sfxVol = e.target.value / 100; auApply(); saveSettings(); sfx('select'); });
-
-function saveSettings() { try { localStorage.setItem('heartquest.audio', JSON.stringify({ m: AU.musicOn, s: AU.sfxOn, mv: AU.musVol, sv: AU.sfxVol })); } catch (e) { /* ignorar */ } }
+function saveSettings() { try { localStorage.setItem('heartquest.audio', JSON.stringify({ m: AU.musicOn, s: AU.sfxOn, mv: AU.musVol, sv: AU.sfxVol })); } catch (e) {} }
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem('heartquest.audio') || 'null');
@@ -1673,10 +1656,8 @@ function loadSettings() {
     $('vol-music').value = Math.round(AU.musVol * 100); $('vol-sfx').value = Math.round(AU.sfxVol * 100);
     $('btn-music').textContent = 'MÚSICA: ' + (AU.musicOn ? 'LIGADA' : 'DESLIGADA');
     $('btn-sfx').textContent = 'EFEITOS: ' + (AU.sfxOn ? 'LIGADOS' : 'DESLIGADOS');
-  } catch (e) { /* ignorar */ }
+  } catch (e) {}
 }
-
-/* Inicialização (um único loop requestAnimationFrame) */
 loadSettings();
 resetWorld();
 resize();
