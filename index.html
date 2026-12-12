@@ -14,13 +14,6 @@
 <body>
 <div id="app">
 
-  <!-- Controles virtuais (somente telas sensíveis ao toque) -->
-  <div id="side-left" class="side touch-only">
-    <div id="dpad" aria-label="Direcional">
-      <i class="arr up">▲</i><i class="arr down">▼</i><i class="arr left">◀</i><i class="arr right">▶</i>
-    </div>
-  </div>
-
   <div id="stage">
     <canvas id="game" width="240" height="160"></canvas>
 
@@ -37,7 +30,22 @@
       <div id="dlg-name"></div>
       <canvas id="portrait" width="48" height="48"></canvas>
       <div id="dlg-text"><span class="vis"></span><span class="hid"></span></div>
-      <div id="dlg-arrow">▼</div>
+      <button id="dlg-arrow" type="button" aria-label="Avançar diálogo">▼</button>
+    </div>
+
+    <!-- Controles de toque: sobrepostos ao jogo (somente telas sensíveis ao toque) -->
+    <div id="touch-ui" class="touch-only">
+      <div id="dpad" aria-label="Direcional">
+        <button type="button" class="dpad-btn up" data-dir="up" aria-label="Cima">▲</button>
+        <button type="button" class="dpad-btn left" data-dir="left" aria-label="Esquerda">◀</button>
+        <div class="dpad-center" aria-hidden="true"></div>
+        <button type="button" class="dpad-btn right" data-dir="right" aria-label="Direita">▶</button>
+        <button type="button" class="dpad-btn down" data-dir="down" aria-label="Baixo">▼</button>
+      </div>
+      <div id="touch-right">
+        <button id="btn-pause" class="round small-round" type="button" aria-label="Pausar">II</button>
+        <button id="btn-act" class="round" type="button" aria-label="Interagir / avançar diálogo">A</button>
+      </div>
     </div>
 
     <!-- TELA DE SENHA -->
@@ -86,11 +94,6 @@
       <p class="endtxt sub">Uma pequena aventura, só nossa. ♥</p>
       <button id="btn-again" class="btn big">JOGAR NOVAMENTE</button>
     </section>
-  </div>
-
-  <div id="side-right" class="side touch-only">
-    <button id="btn-pause" class="round small-round" aria-label="Pausar">II</button>
-    <button id="btn-act" class="round" aria-label="Interagir">A</button>
   </div>
 </div>
 <script src="script.js"></script>
